@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geburtstagsparadoxon</title>
+<style>
+  :root {
+    --blau: #344A9A; --blau-hell: #e9ecf6; --text: #1c1f26; --schwach: #4b5563; --grund: #f6f7fb;
+    --kachel: #ffffff; --rahmen: #dfe3ee; --schatten: 0 1px 3px rgba(0, 0, 40, .08);
+    --gut: #1f7a3f; --schlecht: #b42318; --akzent2: #c2410c;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --blau: #9fb2ff; --blau-hell: #232a45; --text: #e8eaf0; --schwach: #b4bac8; --grund: #12141a;
+      --kachel: #1b1e27; --rahmen: #2d313b; --schatten: none;
+      --gut: #5fd38a; --schlecht: #ff8a80; --akzent2: #ffb26b;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--grund); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .kopf { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--kachel); border-bottom: 1px solid var(--rahmen); }
+  .kopf h1 { font-size: 18px; margin: 0; flex: 1 1 auto; }
+  .kopf h1 small { display: block; font-size: 13px; font-weight: 400; color: var(--schwach); }
+  .punkte { font-weight: 700; color: var(--blau); white-space: nowrap; text-align: right; }
+  .punkte small { display: block; font-weight: 400; color: var(--schwach); font-size: 12px; }
+  main { max-width: 1280px; margin: 0 auto; padding: 10px 14px 32px; }
+  .varianten { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(270px, 1fr); gap: 10px; align-items: start; }
+  @media (max-width: 760px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  .karte { background: var(--kachel); border: 1px solid var(--rahmen); border-radius: 12px; padding: 8px 12px 10px; box-shadow: var(--schatten); }
+  .karte + .karte { margin-top: 10px; }
+  .karte h2 { font-size: 15px; margin: 0 0 6px; }
+  canvas { display: block; width: 100%; border-radius: 6px; }
+  #chart { aspect-ratio: 16 / 5.5; margin-top: 8px; }
+  .reihe { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+  .knopf { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 5px 11px;
+    border-radius: 8px; border: 1px solid var(--rahmen); background: var(--kachel); color: var(--text); font: inherit;
+    font-size: 14px; font-weight: 600; cursor: pointer; }
+  .knopf:hover:not(:disabled) { border-color: var(--blau); }
+  .knopf.primaer { background: var(--blau); border-color: var(--blau); color: var(--kachel); }
+  .knopf[aria-pressed="true"] { background: var(--blau); border-color: var(--blau); color: var(--kachel); }
+  .knopf:disabled { opacity: .5; cursor: not-allowed; }
+  .knopf.klein { min-width: 38px; padding: 5px 8px; }
+  :focus-visible { outline: 3px solid var(--blau); outline-offset: 2px; }
+  label { font-size: 14px; display: block; }
+  input[type="range"] { width: 100%; accent-color: var(--blau); margin: 2px 0; min-height: 28px; }
+  .frage { margin: 0 0 4px; font-size: 14px; }
+  .tipp { font-size: 22px; font-weight: 700; color: var(--blau); font-variant-numeric: tabular-nums; }
+  .meldung { min-height: 1.3em; margin: 6px 0 0; font-size: 14px; }
+  .meldung.gut { color: var(--gut); } .meldung.schlecht { color: var(--schlecht); }
+  .status { font-size: 14px; margin: 6px 0 0; min-height: 1.4em; }
+  .status b { color: var(--akzent2); }
+  .hinweis { color: var(--schwach); font-size: 13px; margin: 4px 0 0; }
+  .legende { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--schwach); margin-top: 2px; }
+  .legende i { display: inline-block; width: 16px; height: 3px; vertical-align: middle; margin-right: 4px; }
+  details.mathe { margin-top: 10px; }
+  details.mathe summary { font-weight: 700; cursor: pointer; min-height: 32px; font-size: 16px; }
+  details.mathe p, details.mathe li { max-width: 75ch; }
+  .formel { font-family: ui-serif, Georgia, serif; font-size: 17px; background: var(--blau-hell); padding: 4px 10px; border-radius: 6px; display: inline-block; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (prefers-reduced-motion: no-preference) { .knopf { transition: border-color .15s; } }
+</style>
+</head>
+<body>
+<header class="kopf">
+  <h1><span data-t="titel"></span><small data-t="untertitel"></small></h1>
+  <div class="punkte" aria-live="polite"><span id="punkte"></span><small id="rekord"></small></div>
+</header>
+<main>
+  <div class="varianten" role="group" data-t-aria="variantenAria" id="varianten"></div>
+  <div class="layout">
+    <section class="karte" aria-labelledby="h-sim">
+      <h2 id="h-sim" data-t="simTitel"></h2>
+      <canvas id="kalender" role="img"></canvas>
+      <p class="status" id="status" aria-live="polite"></p>
+      <div class="reihe">
+        <button class="knopf primaer" type="button" id="gruppe" data-t="gruppe"></button>
+        <button class="knopf" type="button" id="person" data-t="person"></button>
+        <button class="knopf" type="button" id="viele" data-t="viele"></button>
+      </div>
+      <p class="hinweis" id="sperre" data-t="sperre"></p>
+      <canvas id="chart" role="img" data-t-aria="chartAria"></canvas>
+      <div class="legende">
+        <span><i style="background:var(--blau)"></i><span data-t="legExakt"></span></span>
+        <span><i style="background:var(--akzent2)"></i><span data-t="legSim"></span></span>
+        <span><i style="background:var(--gut)"></i><span data-t="legGrenze"></span></span>
+        <span><i style="background:var(--schwach)"></i><span data-t="legTipp"></span></span>
+      </div>
+    </section>
+    <div>
+      <section class="karte" aria-labelledby="h-t1">
+        <h2 id="h-t1" data-t="frage1Titel"></h2>
+        <p class="frage" id="frage1"></p>
+        <label for="t1"><span data-t="deinTipp"></span>: <span class="tipp" id="t1-wert"></span> <span data-t="personen"></span></label>
+        <div class="reihe">
+          <button class="knopf klein" type="button" id="t1-minus" data-t-aria="weniger">−</button>
+          <input type="range" id="t1" min="2" max="150" step="1" value="60" style="flex:1">
+          <button class="knopf klein" type="button" id="t1-plus" data-t-aria="mehr">+</button>
+        </div>
+        <div class="reihe"><button class="knopf primaer" id="t1-ab" type="button" data-t="tippAbgeben"></button></div>
+        <p class="meldung" id="t1-meldung" aria-live="polite"></p>
+      </section>
+      <section class="karte" aria-labelledby="h-t2">
+        <h2 id="h-t2" data-t="frage2Titel"></h2>
+        <p class="frage" id="frage2"></p>
+        <label for="t2"><span data-t="deinTipp"></span>: <span class="tipp" id="t2-wert"></span></label>
+        <input type="range" id="t2" min="0" max="100" step="1" value="50">
+        <div class="reihe"><button class="knopf primaer" id="t2-ab" type="button" data-t="tippAbgeben"></button></div>
+        <p class="meldung" id="t2-meldung" aria-live="polite"></p>
+      </section>
+    </div>
+  </div>
+  <details class="mathe">
+    <summary data-t="matheTitel"></summary>
+    <div id="mathe-text"></div>
+  </details>
+</main>
+<p class="sr" id="ansage" aria-live="assertive"></p>
+<script>
+"use strict";
+const TEXTE = {
+  de: {
+    titel: "Geburtstagsparadoxon", untertitel: "Erst schätzen, dann simulieren – Mathematische Stochastik",
+    variantenAria: "Variante wählen",
+    v_jahr: "Geburtstag", v_schalt: "mit 29. Februar", v_stunde: "gleiche Stunde", v_m2: "Matrikel: 2 Endziffern", v_m3: "Matrikel: 3 Endziffern",
+    was_jahr: "am selben Tag Geburtstag haben (365 Tage, Schaltjahre ignoriert)",
+    was_schalt: "am selben Tag Geburtstag haben (mit 29. Februar, der nur alle 4 Jahre vorkommt)",
+    was_stunde: "am selben Tag zur selben Stunde geboren sind (365 × 24 = 8760 Möglichkeiten)",
+    was_m2: "die gleichen letzten 2 Ziffern der Matrikelnummer haben (100 Möglichkeiten)",
+    was_m3: "die gleichen letzten 3 Ziffern der Matrikelnummer haben (1000 Möglichkeiten)",
+    simTitel: "Simulation", gruppe: "Personen eintreffen lassen", person: "+1 Person", viele: "1000 Gruppen simulieren",
+    sperre: "Erst tippen, dann simulieren – sonst wäre es zu leicht!",
+    chartAria: "Kurve: Wahrscheinlichkeit für mindestens einen Treffer über der Gruppengröße, exakt und simuliert",
+    legExakt: "exakt P(n)", legSim: "Simulation", legGrenze: "kleinstes n mit P > 50 %", legTipp: "dein Tipp",
+    frage1Titel: "Tipp 1: die 50-%-Grenze", frage1: "Ab wie vielen Personen ist es wahrscheinlicher als nicht, dass mindestens zwei {was}?",
+    deinTipp: "Dein Tipp", personen: "Personen", weniger: "eins weniger", mehr: "eins mehr", tippAbgeben: "Tipp abgeben", tippSteht: "Tipp steht",
+    erg1: "Richtig ist n = {n} (P = {p}). Dein Tipp {g} → {pkt} Punkte.",
+    frage2Titel: "Tipp 2: eine konkrete Gruppe", frage2: "Wie wahrscheinlich ist ein Treffer in einer Gruppe von {n} Personen?",
+    frage2Gesperrt: "Wird nach Tipp 1 freigeschaltet.",
+    erg2: "Exakt: {p}. Dein Tipp {g} → {pkt} Punkte.",
+    statusLeer: "Noch niemand da. {m} mögliche Werte.",
+    statusN: "{n} Personen, noch kein Treffer. P(Treffer bei {n}) = {p}",
+    statusTreffer: "Treffer! Person {i} und Person {j}: <b>{wert}</b> – bei {n} Personen.",
+    ansageTreffer: "Treffer bei Person {j}: gleich wie Person {i}, {wert}.",
+    simInfo: "{k} simulierte Gruppen, im Mittel erster Treffer bei {d} Personen.",
+    punkte: "{p} Punkte", rekord: "Rekord: {p}", uhr: "{h}–{h2} Uhr",
+    matheTitel: "Die Mathematik dahinter",
+    mathe: `<p><b>Warum so wenige?</b> Wir fragen nicht, ob jemand <i>an deinem</i> Geburtstag Geburtstag hat, sondern ob <i>irgendwelche zwei</i> Personen übereinstimmen. Bei n Personen gibt es n(n−1)/2 Paare – bei 23 Personen schon 253 Paare, jedes mit Trefferchance 1/365.</p>
+<p><b>Exakte Rechnung über das Gegenereignis.</b> Bei m gleich wahrscheinlichen Werten (m = 365 Tage) ist die Wahrscheinlichkeit, dass n Personen <i>lauter verschiedene</i> Werte haben:</p>
+<p class="formel">P(alle verschieden) = (m/m)·((m−1)/m)·((m−2)/m)·…·((m−n+1)/m) = ∏<sub>k=0</sub><sup>n−1</sup> (1 − k/m)</p>
+<p>Also ist <span class="formel">P(n) = 1 − ∏<sub>k=0</sub><sup>n−1</sup> (1 − k/m)</span>. Für m = 365 ist P(22) ≈ 47,6 % und P(23) ≈ 50,7 %; bei 50 Personen schon 97 %, bei 70 Personen 99,9 %.</p>
+<p><b>Faustregel.</b> Mit 1 − x ≈ e<sup>−x</sup> folgt P(alle verschieden) ≈ e<sup>−n(n−1)/(2m)</sup>. Diese ist gleich ½ für n ≈ √(2·ln 2·m) ≈ 1,18·√m. Die Grenze wächst also nur mit der <i>Wurzel</i> aus m: 100 Endziffern → 13 Personen, 1000 → 38, 8760 Stunden im Jahr → 111.</p>
+<p><b>Schaltjahre.</b> Der 29. Februar hat Wahrscheinlichkeit q = 0,25/365,25, jeder andere Tag (1−q)/365. Ohne Treffer darf höchstens eine Person am 29. Februar geboren sein:</p>
+<p class="formel">P(alle verschieden) = (1−q)<sup>n</sup>·∏<sub>k=0</sub><sup>n−1</sup>(1 − k/365) + n·q·(1−q)<sup>n−1</sup>·∏<sub>k=0</sub><sup>n−2</sup>(1 − k/365)</p>
+<p>Der Effekt ist winzig: Die Grenze bleibt bei 23. Allgemein gilt: Sind die Werte <i>ungleich</i> verteilt (in Wirklichkeit gibt es z. B. mehr Geburten im Sommer), werden Treffer sogar <i>wahrscheinlicher</i> – die Gleichverteilung ist der für Treffer ungünstigste Fall.</p>
+<p><b>Anwendung.</b> In der Kryptographie heißt das „Geburtstagsangriff“: Bei einer Hashfunktion mit 2<sup>128</sup> möglichen Werten findet man eine Kollision schon nach etwa 2<sup>64</sup> Versuchen.</p>`
+  },
+  en: {
+    titel: "Birthday paradox", untertitel: "Guess first, then simulate – Mathematical Stochastics",
+    variantenAria: "Choose variant",
+    v_jahr: "Birthday", v_schalt: "with 29 February", v_stunde: "same hour", v_m2: "Student ID: last 2 digits", v_m3: "Student ID: last 3 digits",
+    was_jahr: "share a birthday (365 days, leap years ignored)",
+    was_schalt: "share a birthday (including 29 February, which occurs only every 4 years)",
+    was_stunde: "were born on the same day in the same hour (365 × 24 = 8760 possibilities)",
+    was_m2: "have the same last 2 digits of their student ID (100 possibilities)",
+    was_m3: "have the same last 3 digits of their student ID (1000 possibilities)",
+    simTitel: "Simulation", gruppe: "Let people arrive", person: "+1 person", viele: "Simulate 1000 groups",
+    sperre: "Guess first, then simulate – otherwise it would be too easy!",
+    chartAria: "Curve: probability of at least one match against group size, exact and simulated",
+    legExakt: "exact P(n)", legSim: "simulation", legGrenze: "smallest n with P > 50%", legTipp: "your guess",
+    frage1Titel: "Guess 1: the 50% threshold", frage1: "From how many people on is it more likely than not that at least two {was}?",
+    deinTipp: "Your guess", personen: "people", weniger: "one less", mehr: "one more", tippAbgeben: "Submit guess", tippSteht: "Guess submitted",
+    erg1: "The answer is n = {n} (P = {p}). Your guess {g} → {pkt} points.",
+    frage2Titel: "Guess 2: a specific group", frage2: "How likely is a match in a group of {n} people?",
+    frage2Gesperrt: "Unlocked after guess 1.",
+    erg2: "Exact: {p}. Your guess {g} → {pkt} points.",
+    statusLeer: "Nobody here yet. {m} possible values.",
+    statusN: "{n} people, no match yet. P(match with {n}) = {p}",
+    statusTreffer: "Match! Person {i} and person {j}: <b>{wert}</b> – with {n} people.",
+    ansageTreffer: "Match at person {j}: same as person {i}, {wert}.",
+    simInfo: "{k} simulated groups, first match on average at {d} people.",
+    punkte: "{p} points", rekord: "Record: {p}", uhr: "{h}:00–{h2}:00",
+    matheTitel: "The maths behind it",
+    mathe: `<p><b>Why so few?</b> We are not asking whether someone shares <i>your</i> birthday but whether <i>any two</i> people match. With n people there are n(n−1)/2 pairs – with 23 people already 253 pairs, each with a match chance of 1/365.</p>
+<p><b>Exact computation via the complement.</b> With m equally likely values (m = 365 days), the probability that n people all have <i>different</i> values is</p>
+<p class="formel">P(all different) = (m/m)·((m−1)/m)·((m−2)/m)·…·((m−n+1)/m) = ∏<sub>k=0</sub><sup>n−1</sup> (1 − k/m)</p>
+<p>Hence <span class="formel">P(n) = 1 − ∏<sub>k=0</sub><sup>n−1</sup> (1 − k/m)</span>. For m = 365, P(22) ≈ 47.6% and P(23) ≈ 50.7%; with 50 people it is already 97%, with 70 people 99.9%.</p>
+<p><b>Rule of thumb.</b> Using 1 − x ≈ e<sup>−x</sup> gives P(all different) ≈ e<sup>−n(n−1)/(2m)</sup>. This equals ½ for n ≈ √(2·ln 2·m) ≈ 1.18·√m. So the threshold grows only like the <i>square root</i> of m: 100 final digits → 13 people, 1000 → 38, 8760 hours in a year → 111.</p>
+<p><b>Leap years.</b> 29 February has probability q = 0.25/365.25, every other day (1−q)/365. Without a match at most one person may be born on 29 February:</p>
+<p class="formel">P(all different) = (1−q)<sup>n</sup>·∏<sub>k=0</sub><sup>n−1</sup>(1 − k/365) + n·q·(1−q)<sup>n−1</sup>·∏<sub>k=0</sub><sup>n−2</sup>(1 − k/365)</p>
+<p>The effect is tiny: the threshold stays at 23. In general, if the values are <i>not</i> uniformly distributed (in reality, for instance, more births occur in summer), matches become even <i>more</i> likely – the uniform distribution is the worst case for matches.</p>
+<p><b>Application.</b> In cryptography this is the “birthday attack”: for a hash function with 2<sup>128</sup> possible values, a collision is found after only about 2<sup>64</sup> attempts.</p>`
+  }
+};
+
+const PARAMS = new URLSearchParams(location.search);
+const SPRACHE = (() => {
+  const l = (PARAMS.get("lang") || navigator.language || "de").slice(0, 2).toLowerCase();
+  return TEXTE[l] ? l : "de";
+})();
+const T = TEXTE[SPRACHE];
+const LOC = SPRACHE === "de" ? "de-DE" : "en-GB";
+document.documentElement.lang = SPRACHE;
+document.title = T.titel;
+function t(k, v) { return (T[k] || k).replace(/\{(\w+)\}/g, (_, x) => (v && x in v) ? v[x] : ""); }
+const ZAHL = new Intl.NumberFormat(LOC);
+const prozent = (x, d = 1) => new Intl.NumberFormat(LOC, { style: "percent", minimumFractionDigits: d, maximumFractionDigits: d }).format(x);
+document.querySelectorAll("[data-t]").forEach(el => { el.textContent = t(el.dataset.t); });
+document.querySelectorAll("[data-t-aria]").forEach(el => { el.setAttribute("aria-label", t(el.dataset.tAria)); });
+document.getElementById("mathe-text").innerHTML = T.mathe;
+
+const DEMO = PARAMS.get("demo") === "1";
+const BEWEGUNG = !matchMedia("(prefers-reduced-motion: reduce)").matches && !DEMO;
+const $ = id => document.getElementById(id);
+const SPEICHER = "spiel-geburtstagsparadoxon-rekord";
+function lies(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function schreib(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* privat */ } }
+let zufall = Math.random;
+if (DEMO) {
+  let s = 2024;
+  zufall = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let x = Math.imul(s ^ s >>> 15, 1 | s); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
+}
+function farben() {
+  const s = getComputedStyle(document.documentElement), g = n => s.getPropertyValue(n).trim();
+  return { blau: g("--blau"), hell: g("--blau-hell"), text: g("--text"), schwach: g("--schwach"), grund: g("--grund"),
+    kachel: g("--kachel"), rahmen: g("--rahmen"), akzent2: g("--akzent2"), gut: g("--gut") };
+}
+let F = farben();
+function bereite(c) {
+  const r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w: r.width, h: r.height };
+}
+
+// ---------- Varianten ----------
+const Q_SCHALT = 0.25 / 365.25;
+const MONATSLAENGE = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const VARIANTEN = {
+  jahr:   { m: 365,  layout: "kal", tMax: 100 },
+  schalt: { m: 366,  layout: "kal", tMax: 100 },
+  stunde: { m: 8760, layout: "kal", tMax: 300 },
+  m2:     { m: 100,  layout: "g10", tMax: 60 },
+  m3:     { m: 1000, layout: "g40", tMax: 150 }
+};
+function prod(m, n) { let p = 1; for (let k = 0; k < n; k++) p *= 1 - k / m; return Math.max(0, p); }
+function pTreffer(id, n) {
+  if (id === "schalt") {
+    const q = Q_SCHALT;
+    const a = Math.pow(1 - q, n) * prod(365, n);
+    const b = n >= 1 ? n * q * Math.pow(1 - q, n - 1) * prod(365, n - 1) : 0;
+    return 1 - a - b;
+  }
+  return 1 - prod(VARIANTEN[id].m, n);
+}
+function grenze(id) { for (let n = 1; ; n++) if (pTreffer(id, n) > 0.5) return n; }
+function ziehe(id) {
+  if (id === "schalt") return zufall() < Q_SCHALT ? 365 : Math.floor(zufall() * 365);
+  return Math.floor(zufall() * VARIANTEN[id].m);
+}
+// Tag des Jahres (0..364, 365 = 29. Feb.) -> Zeile/Spalte im Kalender
+function tagZuZelle(d) {
+  if (d === 365) return [1, 28];
+  let r = 0; while (d >= MONATSLAENGE[r]) { d -= MONATSLAENGE[r]; r++; }
+  return [r, d];
+}
+function zelle(id, key) {
+  const v = VARIANTEN[id];
+  if (v.layout === "kal") return tagZuZelle(id === "stunde" ? Math.floor(key / 24) : key);
+  const sp = v.layout === "g10" ? 10 : 40;
+  return [Math.floor(key / sp), key % sp];
+}
+function raster(id) {
+  const v = VARIANTEN[id];
+  if (v.layout === "kal") return { z: 12, s: 31, links: 34, oben: 14 };
+  if (v.layout === "g10") return { z: 10, s: 10, links: 22, oben: 10, max: 34 };
+  return { z: 25, s: 40, links: 30, oben: 8 };
+}
+function gueltig(id, r, c) {
+  if (VARIANTEN[id].layout !== "kal") return true;
+  const len = (r === 1 && id === "schalt") ? 29 : MONATSLAENGE[r];
+  return c < len;
+}
+const DATUM = new Intl.DateTimeFormat(LOC, { day: "numeric", month: "long" });
+const MONAT = new Intl.DateTimeFormat(LOC, { month: "short" });
+function wertText(id, key) {
+  if (id === "m2") return "…" + String(key).padStart(2, "0");
+  if (id === "m3") return "…" + String(key).padStart(3, "0");
+  const tag = id === "stunde" ? Math.floor(key / 24) : key;
+  const [r, c] = tagZuZelle(tag);
+  let s = DATUM.format(new Date(2000, r, c + 1));
+  if (id === "stunde") { const h = key % 24; s += ", " + t("uhr", { h, h2: h + 1 }); }
+  return s;
+}
+
+// ---------- Zustand ----------
+const zustand = {};
+Object.keys(VARIANTEN).forEach(id => { zustand[id] = { t1: null, t2: null, n0: 0, sims: [] }; });
+let aktiv = VARIANTEN[PARAMS.get("v")] ? PARAMS.get("v") : "jahr";
+let gruppe = { personen: [], gesehen: new Map(), treffer: null };
+let rekord = Number(lies(SPEICHER)) || 0;
+let laufId = 0, glanzStart = 0;
+
+function gesamtPunkte() { return Object.values(zustand).reduce((s, z) => s + (z.t1 ? z.t1.pkt : 0) + (z.t2 ? z.t2.pkt : 0), 0); }
+
+function neueGruppe() { clearTimeout(laufId); gruppe = { personen: [], gesehen: new Map(), treffer: null }; }
+function personDazu() {
+  if (gruppe.treffer) neueGruppe();
+  const key = ziehe(aktiv), i = gruppe.personen.length;
+  gruppe.personen.push(key);
+  if (gruppe.gesehen.has(key)) {
+    const j0 = gruppe.gesehen.get(key);
+    gruppe.treffer = { i: j0 + 1, j: i + 1, key };
+    zustand[aktiv].sims.push(i + 1);
+    glanzStart = performance.now();
+    $("ansage").textContent = t("ansageTreffer", { i: j0 + 1, j: i + 1, wert: wertText(aktiv, key) });
+    if (BEWEGUNG) glanz();
+  } else gruppe.gesehen.set(key, i);
+  zeichne();
+}
+function glanz() {
+  zeichneKalender();
+  if (gruppe.treffer && performance.now() - glanzStart < 2400) requestAnimationFrame(glanz);
+}
+function lassEintreffen() {
+  neueGruppe();
+  if (!BEWEGUNG) { while (!gruppe.treffer) personDazu(); return; }
+  const v = VARIANTEN[aktiv];
+  const pause = v.m > 2000 ? 45 : v.m > 400 ? 110 : 160;
+  const schritt = () => { personDazu(); if (!gruppe.treffer) laufId = setTimeout(schritt, pause); };
+  schritt();
+}
+function vieleGruppen() {
+  const m = VARIANTEN[aktiv].m, sims = zustand[aktiv].sims;
+  const belegt = new Uint32Array(m + 1);
+  for (let k = 1; k <= 1000; k++) {
+    for (let n = 1; ; n++) {
+      const key = ziehe(aktiv);
+      if (belegt[key] === k) { sims.push(n); break; }
+      belegt[key] = k;
+    }
+  }
+  zeichne();
+}
+
+// ---------- Zeichnen ----------
+function zeichneKalender() {
+  const c = $("kalender"), R = raster(aktiv);
+  const breite = c.getBoundingClientRect().width;
+  const zellB = Math.min((breite - R.links) / R.s, R.max || 1e9);
+  const zielH = Math.round(R.oben + R.z * zellB);
+  if (Math.abs(c.getBoundingClientRect().height - zielH) > 1) c.style.height = zielH + "px";
+  const { ctx, w, h } = bereite(c);
+  ctx.clearRect(0, 0, w, h);
+  const zb = Math.min((w - R.links) / R.s, R.max || 1e9), zh = (h - R.oben) / R.z, luecke = Math.max(1, zb * 0.12);
+  const anzahl = new Map();
+  gruppe.personen.forEach(k => { const [r, s] = zelle(aktiv, k); const id = r * 100 + s; anzahl.set(id, (anzahl.get(id) || 0) + 1); });
+  const trefferZelle = gruppe.treffer ? zelle(aktiv, gruppe.treffer.key) : null;
+  const letzte = gruppe.personen.length ? zelle(aktiv, gruppe.personen[gruppe.personen.length - 1]) : null;
+  ctx.font = Math.min(12, Math.max(9, zh * 0.62)) + "px system-ui, sans-serif";
+  ctx.textBaseline = "middle"; ctx.fillStyle = F.schwach;
+  const v = VARIANTEN[aktiv];
+  for (let r = 0; r < R.z; r++) {
+    ctx.textAlign = "right";
+    const lab = v.layout === "kal" ? MONAT.format(new Date(2000, r, 1)).replace(".", "") : v.layout === "g10" ? String(r) : String(r * 40).padStart(3, "0");
+    if (v.layout !== "g40" || r % 5 === 0) ctx.fillText(lab, R.links - 4, R.oben + (r + 0.5) * zh);
+  }
+  if (v.layout === "kal") {
+    ctx.textAlign = "center"; ctx.font = "10px system-ui, sans-serif";
+    for (const d of [1, 5, 10, 15, 20, 25, 31]) ctx.fillText(String(d), R.links + (d - 0.5) * zb, R.oben / 2);
+  }
+  for (let r = 0; r < R.z; r++) for (let s = 0; s < R.s; s++) {
+    if (!gueltig(aktiv, r, s)) continue;
+    const x = R.links + s * zb + luecke / 2, y = R.oben + r * zh + luecke / 2, bw = zb - luecke, bh = zh - luecke;
+    const n = anzahl.get(r * 100 + s) || 0;
+    ctx.fillStyle = n ? F.blau : F.hell;
+    ctx.globalAlpha = n ? Math.min(1, 0.55 + 0.25 * n) : 1;
+    ctx.fillRect(x, y, bw, bh);
+    ctx.globalAlpha = 1;
+    if (aktiv === "schalt" && r === 1 && s === 28 && !n) { ctx.strokeStyle = F.schwach; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, bw - 1, bh - 1); }
+    if (v.layout === "g10") {
+      ctx.fillStyle = n ? F.kachel : F.schwach; ctx.textAlign = "center"; ctx.font = Math.min(13, zh * 0.4) + "px system-ui, sans-serif";
+      ctx.fillText(String(r * 10 + s).padStart(2, "0"), x + bw / 2, y + bh / 2);
+    }
+  }
+  if (letzte && !gruppe.treffer) {
+    const [r, s] = letzte;
+    ctx.strokeStyle = F.text; ctx.lineWidth = 2;
+    ctx.strokeRect(R.links + s * zb, R.oben + r * zh, zb, zh);
+  }
+  if (trefferZelle) {
+    const [r, s] = trefferZelle;
+    const cx = R.links + (s + 0.5) * zb, cy = R.oben + (r + 0.5) * zh;
+    const t0 = (performance.now() - glanzStart) / 1000;
+    const puls = BEWEGUNG ? (Math.sin(t0 * 7) * 0.5 + 0.5) : 1;
+    ctx.fillStyle = F.akzent2;
+    ctx.fillRect(R.links + s * zb, R.oben + r * zh, zb, zh);
+    if (v.layout === "g10") { ctx.fillStyle = F.kachel; ctx.textAlign = "center"; ctx.fillText(String(r * 10 + s).padStart(2, "0"), cx, cy); }
+    ctx.strokeStyle = F.akzent2; ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.35 + 0.65 * puls;
+    ctx.beginPath(); ctx.arc(cx, cy, Math.min(zb, zh) * 0.75 + 5 + 6 * puls, 0, 7); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+}
+
+function zeichneChart() {
+  const c = $("chart"), { ctx, w, h } = bereite(c);
+  ctx.clearRect(0, 0, w, h);
+  const z = zustand[aktiv], ng = grenze(aktiv);
+  const nMax = Math.max(Math.ceil(ng * 2.6), z.t1 ? z.t1.g + 5 : 0);
+  const L = 36, Rr = 8, O = 8, U = 20;
+  const lx = n => L + (n / nMax) * (w - L - Rr), ly = p => O + (1 - p) * (h - O - U);
+  ctx.strokeStyle = F.rahmen; ctx.lineWidth = 1; ctx.fillStyle = F.schwach; ctx.font = "11px system-ui, sans-serif";
+  ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  for (const p of [0, 0.25, 0.5, 0.75, 1]) { ctx.beginPath(); ctx.moveTo(L, ly(p)); ctx.lineTo(w - Rr, ly(p)); ctx.stroke(); ctx.fillText(prozent(p, 0), L - 4, ly(p)); }
+  ctx.textAlign = "center"; ctx.textBaseline = "top";
+  const schritt = [1, 2, 5, 10, 20, 25, 50, 100, 200].find(s => nMax / s <= 8) || 500;
+  for (let n = 0; n <= nMax; n += schritt) ctx.fillText(String(n), lx(n), h - U + 4);
+  // Simulation (empirische Verteilungsfunktion des ersten Treffers)
+  if (z.sims.length) {
+    const zaehl = new Array(nMax + 2).fill(0);
+    z.sims.forEach(n => { zaehl[Math.min(n, nMax + 1)]++; });
+    ctx.strokeStyle = F.akzent2; ctx.lineWidth = 2; ctx.beginPath();
+    let kum = 0, alt = 0;
+    for (let n = 1; n <= nMax; n++) {
+      kum += zaehl[n]; const p = kum / z.sims.length;
+      if (n === 1) ctx.moveTo(lx(n), ly(p)); else { ctx.lineTo(lx(n), ly(alt)); ctx.lineTo(lx(n), ly(p)); }
+      alt = p;
+    }
+    ctx.stroke();
+  }
+  if (z.t1) {
+    ctx.strokeStyle = F.blau; ctx.lineWidth = 2.5; ctx.beginPath();
+    for (let n = 1; n <= nMax; n++) { const x = lx(n), y = ly(pTreffer(aktiv, n)); if (n === 1) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+    ctx.stroke();
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = F.gut; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(L, ly(0.5)); ctx.lineTo(lx(ng), ly(0.5)); ctx.lineTo(lx(ng), ly(0)); ctx.stroke();
+    ctx.strokeStyle = F.schwach;
+    ctx.beginPath(); ctx.moveTo(lx(z.t1.g), ly(1)); ctx.lineTo(lx(z.t1.g), ly(0)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = F.gut; ctx.textAlign = "left"; ctx.textBaseline = "bottom"; ctx.font = "bold 12px system-ui, sans-serif";
+    ctx.fillText("n = " + ng, lx(ng) + 4, ly(0) - 2);
+  }
+  if (gruppe.personen.length) {
+    const n = Math.min(gruppe.personen.length, nMax);
+    ctx.fillStyle = gruppe.treffer ? F.akzent2 : F.text;
+    ctx.beginPath(); ctx.arc(lx(n), ly(z.t1 ? pTreffer(aktiv, n) : 0), 4.5, 0, 7); ctx.fill();
+  }
+}
+
+function zeichne() {
+  const z = zustand[aktiv], n = gruppe.personen.length;
+  if (gruppe.treffer) {
+    $("status").innerHTML = t("statusTreffer", { i: gruppe.treffer.i, j: gruppe.treffer.j, wert: wertText(aktiv, gruppe.treffer.key), n });
+  } else if (n) {
+    $("status").textContent = t("statusN", { n, p: prozent(pTreffer(aktiv, n)) });
+  } else {
+    $("status").textContent = t("statusLeer", { m: ZAHL.format(aktiv === "schalt" ? 366 : VARIANTEN[aktiv].m) });
+  }
+  if (z.sims.length) {
+    const mittel = z.sims.reduce((a, b) => a + b, 0) / z.sims.length;
+    $("sperre").textContent = t("simInfo", { k: ZAHL.format(z.sims.length), d: new Intl.NumberFormat(LOC, { maximumFractionDigits: 1 }).format(mittel) });
+  } else $("sperre").textContent = z.t1 ? "" : t("sperre");
+  const gesperrt = !z.t1;
+  ["gruppe", "person", "viele"].forEach(b => { $(b).disabled = gesperrt; });
+  $("punkte").textContent = t("punkte", { p: ZAHL.format(gesamtPunkte()) });
+  $("rekord").textContent = rekord ? t("rekord", { p: ZAHL.format(rekord) }) : "";
+  zeichneKalender(); zeichneChart();
+}
+
+function zeigeVariante() {
+  const v = VARIANTEN[aktiv], z = zustand[aktiv];
+  neueGruppe();
+  document.querySelectorAll("#varianten .knopf").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === aktiv)));
+  $("frage1").textContent = t("frage1", { was: t("was_" + aktiv) });
+  const r1 = $("t1"); r1.max = v.tMax;
+  if (z.t1) r1.value = z.t1.g; else if (Number(r1.value) > v.tMax) r1.value = Math.round(v.tMax / 2);
+  r1.disabled = !!z.t1; $("t1-minus").disabled = !!z.t1; $("t1-plus").disabled = !!z.t1;
+  $("t1-ab").disabled = !!z.t1; $("t1-ab").textContent = t(z.t1 ? "tippSteht" : "tippAbgeben");
+  const m1 = $("t1-meldung");
+  if (z.t1) { m1.textContent = t("erg1", { n: grenze(aktiv), p: prozent(pTreffer(aktiv, grenze(aktiv))), g: z.t1.g, pkt: z.t1.pkt }); m1.className = "meldung " + (z.t1.pkt >= 50 ? "gut" : "schlecht"); }
+  else { m1.textContent = ""; m1.className = "meldung"; }
+  $("t1-wert").textContent = r1.value;
+  if (!z.n0) { const g = grenze(aktiv); z.n0 = Math.round(g * (0.4 + 1.8 * zufall())); if (z.n0 < 3) z.n0 = 3; }
+  $("frage2").textContent = z.t1 ? t("frage2", { n: z.n0 }) : t("frage2Gesperrt");
+  const r2 = $("t2"); if (z.t2) r2.value = z.t2.g;
+  r2.disabled = !z.t1 || !!z.t2; $("t2-ab").disabled = !z.t1 || !!z.t2;
+  $("t2-ab").textContent = t(z.t2 ? "tippSteht" : "tippAbgeben");
+  $("t2-wert").textContent = prozent(Number(r2.value) / 100, 0);
+  const m2 = $("t2-meldung");
+  if (z.t2) { m2.textContent = t("erg2", { p: prozent(pTreffer(aktiv, z.n0)), g: prozent(z.t2.g / 100, 0), pkt: z.t2.pkt }); m2.className = "meldung " + (z.t2.pkt >= 50 ? "gut" : "schlecht"); }
+  else { m2.textContent = ""; m2.className = "meldung"; }
+  $("kalender").setAttribute("aria-label", t("v_" + aktiv) + ": " + t("simTitel"));
+  zeichne();
+}
+function merkeRekord() { const p = gesamtPunkte(); if (p > rekord && !DEMO) { rekord = p; schreib(SPEICHER, String(p)); } }
+
+// ---------- Ereignisse ----------
+Object.keys(VARIANTEN).forEach(id => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "knopf"; b.dataset.v = id; b.textContent = t("v_" + id);
+  b.addEventListener("click", () => { aktiv = id; zeigeVariante(); });
+  $("varianten").appendChild(b);
+});
+$("t1").addEventListener("input", () => { $("t1-wert").textContent = $("t1").value; });
+$("t1-minus").addEventListener("click", () => { $("t1").stepDown(); $("t1-wert").textContent = $("t1").value; });
+$("t1-plus").addEventListener("click", () => { $("t1").stepUp(); $("t1-wert").textContent = $("t1").value; });
+$("t2").addEventListener("input", () => { $("t2-wert").textContent = prozent(Number($("t2").value) / 100, 0); });
+$("t1-ab").addEventListener("click", () => {
+  const g = Number($("t1").value), n = grenze(aktiv);
+  const pkt = Math.round(100 * Math.max(0, 1 - Math.abs(Math.log(g / n)) / Math.log(3)));
+  zustand[aktiv].t1 = { g, pkt }; merkeRekord(); zeigeVariante(); $("t2").focus({ preventScroll: true });
+});
+$("t2-ab").addEventListener("click", () => {
+  const z = zustand[aktiv], g = Number($("t2").value), p = pTreffer(aktiv, z.n0) * 100;
+  const pkt = Math.round(Math.max(0, 100 - 2.5 * Math.abs(g - p)));
+  z.t2 = { g, pkt }; merkeRekord(); zeigeVariante();
+});
+$("gruppe").addEventListener("click", lassEintreffen);
+$("person").addEventListener("click", () => { clearTimeout(laufId); personDazu(); });
+$("viele").addEventListener("click", vieleGruppen);
+
+let geplant = false;
+new ResizeObserver(() => { if (geplant) return; geplant = true; requestAnimationFrame(() => { geplant = false; zeichneKalender(); zeichneChart(); }); }).observe($("chart"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { F = farben(); zeichne(); });
+
+zeigeVariante();
+if (DEMO) {
+  $("t1").value = 30; $("t1-ab").click();
+  $("t2").value = 70; $("t2-ab").click();
+  vieleGruppen(); lassEintreffen();
+}
+</script>
+</body>
+</html>
